@@ -106,8 +106,9 @@ export default function App() {
     const sync = () => refresh();
     window.addEventListener("focus", sync);
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
+      const base = new URL(import.meta.env.BASE_URL, location.origin);
       navigator.serviceWorker
-        .register("/sw.js")
+        .register(new URL("sw.js", base))
         .then(() => navigator.serviceWorker.ready)
         .then(async () => {
           const urls = performance
@@ -117,12 +118,13 @@ export default function App() {
               const u = new URL(url);
               return (
                 u.origin === location.origin &&
-                !u.pathname.startsWith("/api/") &&
+                u.pathname.startsWith(base.pathname) &&
+                !u.pathname.startsWith(new URL("api/", base).pathname) &&
                 /\.(js|css|woff2?|svg)(\?|$)/.test(u.pathname)
               );
             });
-          const shellUrls = [...new Set(["/", "/favicon.svg", ...urls].map(url => new URL(url, location.origin).href))];
-          const cache = await caches.open("idea-note-shell-v1");
+          const shellUrls = [...new Set([base.href, new URL("favicon.svg", base).href, ...urls])];
+          const cache = await caches.open(`idea-note-shell:${base.pathname}:v2`);
           // Existing cached files remain usable when the device or server is offline.
           await Promise.allSettled(shellUrls.map(async url => {
             const response = await fetch(url, { cache: "reload" });
@@ -197,7 +199,7 @@ export default function App() {
     setResult(null);
     setView("result");
     try {
-      const response = await fetch("/api/generate", {
+      const response = await fetch(`${import.meta.env.BASE_URL}api/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-gemini-key": key },
         body: JSON.stringify(input),
