@@ -1,0 +1,20 @@
+name: Frontend CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Run tests and write JUnit report
+        run: node --experimental-strip-types --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-results.xml tests/storage.test.mjs
+      - name: Write test summary
+        if: always()
+        run: python3 scripts/ci-test-summary.py
+      - run: npm run build
