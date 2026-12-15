@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, WifiOff, X } from "lucide-react";
 import { CATEGORY, MODEL, type IdeaInput, type IdeaRecord } from "./lib/idea";
+import { parseFirebaseConfig } from "./lib/firebase-config";
 import { listHistory, putRecord } from "./lib/storage";
 type View =
   "home" | "input" | "result" | "saved" | "history" | "detail" | "settings";
@@ -269,11 +270,7 @@ export default function App() {
     try {
       if (!navigator.onLine)
         throw new Error("구글 로그인에는 인터넷 연결이 필요해요.");
-      const config = JSON.parse(firebaseConfig);
-      if (!config.apiKey || !config.authDomain || !config.projectId)
-        throw new Error(
-          "Firebase 설정의 apiKey, authDomain, projectId를 확인해주세요.",
-        );
+      const config = parseFirebaseConfig(firebaseConfig);
       const appUrl =
           "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js",
         authUrl = "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
@@ -831,7 +828,7 @@ export default function App() {
                     <summary>팀 Firebase 프로젝트 연결</summary>
                     <p>
                       Firebase에서 Google 로그인을 켜고 현재 도메인을 승인한 뒤,
-                      웹 앱의 공개 설정 JSON을 붙여넣으세요. 설정은 이 기기에
+                      웹 앱의 공개 설정 코드를 그대로 붙여넣으세요. 설정은 이 기기에
                       보관돼요.
                     </p>
                     <div className="field">
