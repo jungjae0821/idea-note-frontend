@@ -1,8 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, WifiOff, X } from "lucide-react";
 import { CATEGORY, MODEL, type IdeaInput, type IdeaRecord } from "./lib/idea";
-import { parseFirebaseConfig } from "./lib/firebase-config";
-import { listHistory, putRecord } from "./lib/storage";
+import { parseFirebaseConfig, TEAM_FIREBASE_CONFIG } from "./lib/firebase-config";
+import {
+  backupAll,
+  deleteBackup,
+  fetchBackup,
+  isBackupCode,
+} from "./lib/backup";
+import {
+  addMissing,
+  deleteRecord,
+  listHistory,
+  MAX_BODY,
+  MAX_TITLE,
+  putRecord,
+  updateRecord,
+  type RecordPatch,
+} from "./lib/storage";
 type View =
   "home" | "input" | "result" | "saved" | "history" | "detail" | "settings";
 type Theme = "system" | "light" | "dark";
@@ -80,6 +95,13 @@ export default function App() {
   } | null>(null);
   const authRef = useRef<any>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [draft, setDraft] = useState<{ title: string; body: string } | null>(
+    null,
+  );
+  const [confirming, setConfirming] = useState<"record" | "backup" | null>(null);
+  const [backupCode, setBackupCode] = useState("");
+  const [codeDraft, setCodeDraft] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
   const main = useRef<HTMLElement>(null);
   async function refresh() {
     try {
@@ -97,6 +119,7 @@ export default function App() {
       const link = localStorage.getItem("idea-note-contact") || "";
       setContact(link);
       setContactDraft(link);
+      setBackupCode(localStorage.getItem("idea-note-backup-code") || "");
       const saved = localStorage.getItem("idea-note-theme");
       if (saved === "light" || saved === "dark") setTheme(saved);
     } catch {}
@@ -166,6 +189,8 @@ export default function App() {
     setView(next);
     setError("");
     setNotice("");
+    setDraft(null);
+    setConfirming(null);
   }
   function create(topic?: string) {
     if (topic !== undefined) setInput({ ...initial, topic });
@@ -198,6 +223,8 @@ export default function App() {
     setError("");
     setNotice("");
     setResult(null);
+    setDraft(null);
+    setConfirming(null);
     setView("result");
     try {
       const response = await fetch(`${import.meta.env.BASE_URL}api/generate`, {
@@ -253,6 +280,86 @@ export default function App() {
       setSaving(false);
     }
   }
+  async function change(patch: RecordPatch, message: string) {
+    if (!result || saving) return;
+    setSaving(true);
+    setNotice("");
+    setError("");
+    try {
+      setResult(await updateRecord(result.id, patch));
+      setDraft(null);
+      await refresh();
+      setNotice(message);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function remove() {
+    if (!result || saving) return;
+    setSaving(true);
+    try {
+      await deleteRecord(result.id);
+      await refresh();
+      go(view === "detail" ? detailFrom : "history");
+      setResult(null);
+      setNotice("아이디어를 이 기기에서 지웠어요.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function runBackup(work: () => Promise<string>) {
+    if (backupBusy) return;
+    setBackupBusy(true);
+    setConfirming(null);
+    setNotice("");
+    setError("");
+    try {
+      setNotice(await work());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+  function keepCode(code: string) {
+    try {
+      localStorage.setItem("idea-note-backup-code", code);
+    } catch {
+      throw new Error(
+        "백업 코드를 이 브라우저에 보관하지 못했어요. 저장 권한을 확인해주세요.",
+      );
+    }
+    setBackupCode(code);
+  }
+  const base = import.meta.env.BASE_URL;
+  const backup = () =>
+    runBackup(async () => {
+      const code = backupCode || crypto.randomUUID();
+      if (!backupCode) keepCode(code);
+      const count = await backupAll({ base, code }, await listHistory());
+      return `아이디어 ${count}개를 서버에 백업했어요.`;
+    });
+  const restore = () =>
+    runBackup(async () => {
+      const code = (codeDraft.trim() || backupCode).toLowerCase();
+      if (!isBackupCode(code)) throw new Error("백업 코드를 확인해주세요.");
+      const found = await fetchBackup({ base, code });
+      if (!found.length) throw new Error("이 코드로 저장된 백업이 없어요.");
+      const added = await addMissing(found);
+      keepCode(code);
+      setCodeDraft("");
+      await refresh();
+      return `백업 ${found.length}개 중 이 기기에 없던 ${added}개를 가져왔어요.`;
+    });
+  const clearBackup = () =>
+    runBackup(async () => {
+      const count = await deleteBackup({ base, code: backupCode });
+      return `서버 백업 ${count}개를 지웠어요. 이 기기의 기록은 그대로예요.`;
+    });
   function openRecord(record: IdeaRecord, from: View) {
     setResult(record);
     setInput({
@@ -270,7 +377,9 @@ export default function App() {
     try {
       if (!navigator.onLine)
         throw new Error("구글 로그인에는 인터넷 연결이 필요해요.");
-      const config = parseFirebaseConfig(firebaseConfig);
+      const config = parseFirebaseConfig(
+        firebaseConfig.trim() || TEAM_FIREBASE_CONFIG,
+      );
       const appUrl =
           "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js",
         authUrl = "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
@@ -291,7 +400,9 @@ export default function App() {
         email: res.user.email || "",
       });
       try {
-        localStorage.setItem("idea-note-firebase", firebaseConfig);
+        if (firebaseConfig.trim())
+          localStorage.setItem("idea-note-firebase", firebaseConfig);
+        else localStorage.removeItem("idea-note-firebase");
       } catch {}
     } catch (e) {
       setError(
@@ -454,7 +565,7 @@ export default function App() {
               </button>
             </section>
             <p className="footnote">
-              아이디어와 기록은 이 브라우저에만 보관돼요.{" "}
+              아이디어와 기록은 이 브라우저에 보관돼요.{" "}
               {offlineReady
                 ? "인터넷 없이도 다시 볼 수 있어요."
                 : "온라인에서 한 번 열어두면 오프라인에서도 볼 수 있게 준비해요."}
@@ -558,7 +669,70 @@ export default function App() {
                 </p>
               </div>
             )}
-            {!busy && result && (
+            {!busy && result && draft && (
+              <form
+                className="sheet form"
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  change(draft, "수정한 내용을 이 기기에 저장했어요.");
+                }}
+              >
+                <h1 className="edit-title">아이디어 고치기</h1>
+                <div className="field">
+                  <label htmlFor="edit-title">제목</label>
+                  <input
+                    id="edit-title"
+                    value={draft.title}
+                    maxLength={MAX_TITLE}
+                    aria-invalid={!draft.title.trim()}
+                    onChange={(e) =>
+                      setDraft({ ...draft, title: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="edit-body">본문</label>
+                  <textarea
+                    id="edit-body"
+                    rows={16}
+                    value={draft.body}
+                    maxLength={MAX_BODY}
+                    aria-invalid={!draft.body.trim()}
+                    onChange={(e) =>
+                      setDraft({ ...draft, body: e.target.value })
+                    }
+                  />
+                  <div className="field-foot">
+                    <span>주제와 조건, 생성 시각은 그대로 남아요.</span>
+                    <span className="counter">
+                      {draft.body.length.toLocaleString()}/
+                      {MAX_BODY.toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+                <div className="actions">
+                  <button
+                    className="btn btn-primary"
+                    type="submit"
+                    disabled={saving || !draft.title.trim() || !draft.body.trim()}
+                  >
+                    수정 내용 저장
+                  </button>
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={() => {
+                      setDraft(null);
+                      setError("");
+                    }}
+                  >
+                    취소
+                  </button>
+                </div>
+              </form>
+            )}
+            {!busy && result && !draft && (
               <>
                 <article
                   className={"sheet idea" + (view === "result" ? " fresh" : "")}
@@ -593,6 +767,8 @@ export default function App() {
                   <p className="idea-meta">
                     {fmt(result.createdAt)}에 {result.modelId}로 생성한
                     초안이에요. 쓰기 전에 내용을 확인해주세요.
+                    {result.updatedAt &&
+                      ` ${fmt(result.updatedAt)}에 직접 고쳤어요.`}
                   </p>
                 </article>
                 {!historyPersisted && (
@@ -608,7 +784,7 @@ export default function App() {
                   </div>
                 )}
                 <div className="actions">
-                  {(view === "result" || detailFrom === "history") && (
+                  {(view === "result" || detailFrom === "history" || !result.savedAt) && (
                     <button
                       className="btn btn-primary"
                       onClick={() => save()}
@@ -642,6 +818,67 @@ export default function App() {
                     </button>
                   )}
                 </div>
+                {historyPersisted && (
+                  <div className="actions actions-manage">
+                    {confirming === "record" ? (
+                      <>
+                        <span role="alert">
+                          이 아이디어를 기기에서 지울까요? 되돌릴 수 없어요.
+                        </span>
+                        <button
+                          className="btn btn-danger"
+                          disabled={saving}
+                          onClick={remove}
+                        >
+                          지우기
+                        </button>
+                        <button
+                          className="btn"
+                          onClick={() => setConfirming(null)}
+                        >
+                          취소
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          className="link-btn"
+                          disabled={saving}
+                          onClick={() => {
+                            setNotice("");
+                            setDraft({ title: result.title, body: result.body });
+                          }}
+                        >
+                          제목·본문 수정
+                        </button>
+                        {result.savedAt && (
+                          <button
+                            className="link-btn"
+                            disabled={saving}
+                            onClick={() =>
+                              change(
+                                { saved: false },
+                                "저장을 취소했어요. 생성 기록에는 남아 있어요.",
+                              )
+                            }
+                          >
+                            저장 취소
+                          </button>
+                        )}
+                        <button
+                          className="link-btn"
+                          disabled={saving}
+                          onClick={() => {
+                            setNotice("");
+                            setConfirming("record");
+                          }}
+                        >
+                          삭제
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
               </>
             )}
             {!busy && !result && (
@@ -726,8 +963,8 @@ export default function App() {
           <section className="column column-wide settings">
             <h1>설정</h1>
             <p className="lede">
-              Gemini 키와 계정, 화면을 관리해요. 아이디어 기록은 이 기기에만
-              남아요.
+              Gemini 키와 계정, 화면, 백업을 관리해요. 아이디어 기록은 이 기기에
+              남고, 서버 백업은 직접 누를 때만 해요.
             </p>
 
             <section className="setting" aria-labelledby="s-gemini">
@@ -813,7 +1050,7 @@ export default function App() {
               </div>
               <p>
                 로그인하지 않아도 모든 기능을 쓸 수 있어요. 기록은 계정별로
-                나뉘지 않고 다른 기기와 동기화되지 않아요. 로그인은 이 페이지를
+                나뉘지 않고 다른 기기와 자동으로 동기화되지 않아요. 로그인은 이 페이지를
                 열어둔 동안만 유지돼요.
               </p>
               {account ? (
@@ -825,9 +1062,10 @@ export default function App() {
               ) : (
                 <>
                   <details>
-                    <summary>팀 Firebase 프로젝트 연결</summary>
+                    <summary>다른 Firebase 프로젝트 쓰기</summary>
                     <p>
-                      Firebase에서 Google 로그인을 켜고 현재 도메인을 승인한 뒤,
+                      비워 두면 팀 Firebase 프로젝트로 로그인해요. 다른
+                      프로젝트를 쓰려면 Firebase에서 Google 로그인을 켜고 현재 도메인을 승인한 뒤,
                       웹 앱의 공개 설정 코드를 그대로 붙여넣으세요. 설정은 이 기기에
                       보관돼요.
                     </p>
@@ -849,7 +1087,7 @@ export default function App() {
                     <button
                       className="btn"
                       onClick={login}
-                      disabled={authBusy || !firebaseConfig.trim() || !online}
+                      disabled={authBusy || !online}
                     >
                       {authBusy && (
                         <LoaderCircle size={17} className="spin" aria-hidden="true" />
@@ -888,6 +1126,98 @@ export default function App() {
               </fieldset>
             </section>
 
+            <section className="setting" aria-labelledby="s-backup">
+              <div className="setting-head">
+                <h2 id="s-backup">
+                  서버 백업 <span className="opt">선택</span>
+                </h2>
+                <span className={"state" + (backupCode ? " state-on" : "")}>
+                  {backupCode ? "백업 코드 있음" : "백업 안 함"}
+                </span>
+              </div>
+              <p>
+                누를 때만 저장함과 생성 기록 전체를 팀 서버에 복사해요. 기기에서
+                지운 아이디어는 서버 백업에 남아 있고, 가져올 때 기기에 이미 있는
+                아이디어는 바꾸지 않아요.
+              </p>
+              {backupCode && (
+                <div className="field">
+                  <label htmlFor="backup-code">내 백업 코드</label>
+                  <input
+                    id="backup-code"
+                    className="code"
+                    readOnly
+                    value={backupCode}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <p className="field-foot">
+                    이 코드를 아는 사람은 백업을 보고 지울 수 있어요. 다른 기기로
+                    옮길 때만 쓰고, 잃어버리지 않게 따로 적어 두세요.
+                  </p>
+                </div>
+              )}
+              <div className="field">
+                <label htmlFor="restore-code">
+                  다른 기기의 백업 코드 <span className="opt">선택</span>
+                </label>
+                <input
+                  id="restore-code"
+                  className="code"
+                  autoComplete="off"
+                  value={codeDraft}
+                  onChange={(e) => setCodeDraft(e.target.value)}
+                  placeholder="00000000-0000-4000-8000-000000000000"
+                />
+              </div>
+              <div className="actions">
+                <button
+                  className="btn btn-primary"
+                  disabled={backupBusy || !online || !records.length}
+                  onClick={backup}
+                >
+                  {backupBusy && (
+                    <LoaderCircle size={17} className="spin" aria-hidden="true" />
+                  )}
+                  서버에 백업하기
+                </button>
+                <button
+                  className="btn"
+                  disabled={
+                    backupBusy || !online || !(codeDraft.trim() || backupCode)
+                  }
+                  onClick={restore}
+                >
+                  백업 가져오기
+                </button>
+                {backupCode && confirming !== "backup" && (
+                  <button
+                    className="link-btn"
+                    disabled={backupBusy || !online}
+                    onClick={() => setConfirming("backup")}
+                  >
+                    서버 백업 지우기
+                  </button>
+                )}
+              </div>
+              {confirming === "backup" && (
+                <div className="actions">
+                  <span role="alert">
+                    서버 백업을 모두 지울까요? 이 기기의 기록은 남아요.
+                  </span>
+                  <button
+                    className="btn btn-danger"
+                    disabled={backupBusy}
+                    onClick={clearBackup}
+                  >
+                    지우기
+                  </button>
+                  <button className="btn" onClick={() => setConfirming(null)}>
+                    취소
+                  </button>
+                </div>
+              )}
+            </section>
+
             <section className="setting" aria-labelledby="s-device">
               <div className="setting-head">
                 <h2 id="s-device">기기 보관과 문의</h2>
@@ -899,8 +1229,8 @@ export default function App() {
                 {offlineReady
                   ? "인터넷 없이도 저장한 아이디어와 기록을 볼 수 있어요. "
                   : "온라인에서 이 페이지를 한 번 더 열면 오프라인 조회가 준비돼요. "}
-                브라우저 데이터를 지우거나 다른 주소나 브라우저로 열면 기존 기록을
-                가져올 수 없어요.
+                브라우저 데이터를 지우거나 다른 주소나 브라우저로 열면 기기의
+                기록은 보이지 않아요. 필요하면 서버 백업을 해 두세요.
               </p>
               <details>
                 <summary>팀 오픈채팅 주소 설정</summary>

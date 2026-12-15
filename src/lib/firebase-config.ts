@@ -23,3 +23,12 @@ export function parseFirebaseConfig(text: string): FirebaseConfig {
     );
   return config as FirebaseConfig;
 }
+
+// 팀 Firebase 프로젝트의 웹 앱 설정. 웹 페이지에 공개되는 식별값이며 비밀키가 아니다.
+// 로그인은 Firebase 콘솔에서 승인한 도메인에서만 된다.
+export const TEAM_FIREBASE_CONFIG = JSON.stringify({
+  apiKey: "AIzaSyCe6Po8sySfUXf_GjNxNFl-gIR0fndsC0M",
+  authDomain: "idea-note-team8.firebaseapp.com",
+  projectId: "idea-note-team8",
+  appId: "1:507234354068:web:ac7b670e5a758776cb4581",
+});
