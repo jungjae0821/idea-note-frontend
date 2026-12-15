@@ -279,9 +279,9 @@ export default function App() {
         authUrl = "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
       const apps = await import(/* @vite-ignore */ appUrl),
         auths = await import(/* @vite-ignore */ authUrl);
-      const app = apps.getApps().length
-          ? apps.getApp()
-          : apps.initializeApp(config),
+      // A failed attempt leaves its app behind; drop it so a corrected config takes effect.
+      for (const old of apps.getApps()) await apps.deleteApp(old);
+      const app = apps.initializeApp(config),
         auth = auths.getAuth(app);
       await auths.setPersistence(auth, auths.inMemoryPersistence);
       authRef.current = { auth, auths };
