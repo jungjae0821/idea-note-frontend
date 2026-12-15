@@ -13,7 +13,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Run tests and write JUnit report
-        run: node --experimental-strip-types --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-results.xml tests/storage.test.mjs tests/firebase-config.test.mjs
+        run: node --experimental-strip-types --test --test-reporter=spec --test-reporter=junit --test-reporter-destination=stdout --test-reporter-destination=test-results.xml tests/storage.test.mjs tests/firebase-config.test.mjs tests/backup.test.mjs
       - name: Write test summary
         if: always()
         run: python3 scripts/ci-test-summary.py

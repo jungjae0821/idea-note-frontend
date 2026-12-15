@@ -12,4 +12,6 @@ export type IdeaRecord = IdeaInput & {
   createdAt: string;
   savedAt: string | null;
   modelId: string;
+  // 사용자가 제목이나 본문을 직접 고친 시각
+  updatedAt?: string;
 };

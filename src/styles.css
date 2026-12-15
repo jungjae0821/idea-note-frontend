@@ -291,6 +291,14 @@ button:disabled {
   border-color: var(--marker-solid);
   color: #1f2a44;
 }
+.btn-danger {
+  border-color: var(--err);
+  color: var(--err);
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--err-bg);
+  border-color: var(--err);
+}
 .btn-large {
   min-height: 52px;
   padding: 0 26px;
@@ -334,7 +342,11 @@ button:disabled {
 }
 
 /* Messages */
+/* Stays in view so results of buttons far down the page are noticed. */
 .messages {
+  position: sticky;
+  top: 12px;
+  z-index: 2;
   display: grid;
   gap: 8px;
   max-width: 720px;
@@ -568,6 +580,19 @@ button:disabled {
     var(--sheet);
   background-attachment: local;
 }
+.edit-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+/* Editing and deleting sit apart from the main actions. */
+.actions-manage {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  column-gap: 18px;
+}
+input.code,
 textarea.code {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 14px;
