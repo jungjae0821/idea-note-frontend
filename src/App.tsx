@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LoaderCircle, WifiOff, X } from "lucide-react";
 import { CATEGORY, MODEL, type IdeaInput, type IdeaRecord } from "./lib/idea";
-import { parseFirebaseConfig, TEAM_FIREBASE_CONFIG } from "./lib/firebase-config";
+import { parseFirebaseConfig, teamFirebaseConfig } from "./lib/firebase-config";
 import {
   backupAll,
   deleteBackup,
@@ -377,9 +377,9 @@ export default function App() {
     try {
       if (!navigator.onLine)
         throw new Error("구글 로그인에는 인터넷 연결이 필요해요.");
-      const config = parseFirebaseConfig(
-        firebaseConfig.trim() || TEAM_FIREBASE_CONFIG,
-      );
+      const config = firebaseConfig.trim()
+        ? parseFirebaseConfig(firebaseConfig)
+        : teamFirebaseConfig(import.meta.env.VITE_FIREBASE_API_KEY);
       const appUrl =
           "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js",
         authUrl = "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";

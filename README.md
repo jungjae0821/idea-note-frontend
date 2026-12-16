@@ -13,6 +13,8 @@ npm.cmd run dev
 
 http://127.0.0.1:5173에서 접속합니다. .env.example을 .env.local로 복사해 API_BACKEND_URL을 바꾸면 다른 API 서버에 연결할 수 있습니다. 이 값에 Gemini 키나 비밀값을 넣지 마세요.
 
+구글 로그인에 쓰는 Firebase 웹 API 키는 저장소에 두지 않습니다. 로컬에서는 Git에서 제외되는 .env.local에 `VITE_FIREBASE_API_KEY=`로 넣고, 배포에서는 백엔드 저장소의 GitHub Secret `FIREBASE_API_KEY`를 이미지 빌드 때 전달합니다. 값이 없으면 로그인만 안 되고 나머지 기능은 동작합니다.
+
 개발·preview 서버는 /api와 /common을 지정한 API 서버로 프록시합니다. 사용자 Gemini 키는 페이지 메모리에만 보관하고 /api/generate를 통해 백엔드로 전달합니다. 프론트에서 Google 생성 API를 직접 호출하지 않습니다.
 
 ## 빌드·검증
@@ -33,7 +35,7 @@ npm.cmd run preview
 Docker/Nginx 실행 예시:
 
 ```powershell
-docker build -t idea-note-frontend .
+docker build --secret id=firebase_api_key,env=VITE_FIREBASE_API_KEY -t idea-note-frontend .
 docker run --rm -p 5173:80 -e API_BACKEND_URL=http://host.docker.internal:5174 idea-note-frontend
 ```
 

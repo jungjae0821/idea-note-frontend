@@ -3,7 +3,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build
+# 키는 이미지 레이어나 빌드 인자에 남기지 않고 BuildKit secret으로만 전달한다.
+RUN --mount=type=secret,id=firebase_api_key \
+    VITE_FIREBASE_API_KEY="$(cat /run/secrets/firebase_api_key 2>/dev/null || true)" npm run build
 
 FROM nginx:stable-alpine
 ENV API_BACKEND_URL=http://backend:8080
