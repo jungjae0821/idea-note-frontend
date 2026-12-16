@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseFirebaseConfig } from "../src/lib/firebase-config.ts";
+import { parseFirebaseConfig, teamFirebaseConfig } from "../src/lib/firebase-config.ts";
 
 const expected = {
   apiKey: "test-key_123",
@@ -30,4 +30,9 @@ test("Firebase 설정에 필수 값이 없거나 키가 가려졌으면 이유�
       ),
     /다시 복사/,
   );
+});
+test("팀 Firebase 키는 빌드 때 받은 값을 쓰고, 없으면 로그인할 수 없다고 안내한다", () => {
+  assert.equal(teamFirebaseConfig(" test-key_123 ").apiKey, "test-key_123");
+  assert.throws(() => teamFirebaseConfig(undefined), /Firebase 키/);
+  assert.throws(() => teamFirebaseConfig(""), /Firebase 키/);
 });

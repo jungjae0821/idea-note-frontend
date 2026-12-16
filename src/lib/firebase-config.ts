@@ -24,11 +24,18 @@ export function parseFirebaseConfig(text: string): FirebaseConfig {
   return config as FirebaseConfig;
 }
 
-// 팀 Firebase 프로젝트의 웹 앱 설정. 웹 페이지에 공개되는 식별값이며 비밀키가 아니다.
-// 로그인은 Firebase 콘솔에서 승인한 도메인에서만 된다.
-export const TEAM_FIREBASE_CONFIG = JSON.stringify({
-  apiKey: "AIzaSyCe6Po8sySfUXf_GjNxNFl-gIR0fndsC0M",
-  authDomain: "idea-note-team8.firebaseapp.com",
-  projectId: "idea-note-team8",
-  appId: "1:507234354068:web:ac7b670e5a758776cb4581",
-});
+// 팀 Firebase 프로젝트의 웹 앱 설정. API 키는 저장소에 두지 않고 빌드할 때
+// VITE_FIREBASE_API_KEY로 받는다(배포는 GitHub Secret, 로컬은 .env.local).
+// 빌드된 파일에는 값이 들어가므로 비밀키를 이 방식으로 넣으면 안 된다.
+export function teamFirebaseConfig(apiKey: string | undefined): FirebaseConfig {
+  if (!apiKey?.trim())
+    throw new Error(
+      "이 버전에는 팀 Firebase 키가 들어 있지 않아 로그인할 수 없어요.",
+    );
+  return {
+    apiKey: apiKey.trim(),
+    authDomain: "idea-note-team8.firebaseapp.com",
+    projectId: "idea-note-team8",
+    appId: "1:507234354068:web:ac7b670e5a758776cb4581",
+  };
+}
